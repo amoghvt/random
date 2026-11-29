@@ -83,6 +83,7 @@ p { margin: 0; }
   <header class="top">
     <h1>Trading Desk</h1>
     <div class="stamp" id="stamp">Loading snapshot…</div>
+    <div style="margin-top:6px"><button id="refreshBtn" type="button" style="font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:1px solid var(--line, #8884);background:transparent;color:inherit;cursor:pointer">Refresh now</button> <span id="refreshMsg" class="dim" style="font-size:12px"></span></div>
   </header>
   <div class="banner" id="banner" hidden></div>
   <main id="view"></main>
@@ -133,6 +134,33 @@ p { margin: 0; }
       '<dt>Invalid</dt><dd><span class="num">' + n(t.invalidation.price, 2) + '</span> · ' + esc(t.invalidation.reason) + '</dd>' +
       '<dt>Time stop</dt><dd>' + esc(t.timeStop && t.timeStop.text) + '</dd>' +
       '<dt>Size</dt><dd>' + (t.size ? '<span class="num">$' + n(t.size.notionalUsd) + (t.size.leverage ? ' · ' + n(t.size.leverage, 1) + 'x' : '') + (t.size.failPrice ? ' · fail ' + n(t.size.failPrice, 2) : '') + '</span>' : '<span class="dim">unsized: no active account with a balance entered</span>') + '</dd></dl>';
+  }
+
+  // Refresh: the page cannot fetch market data itself, so the button asks the desk's Claude session to take a new
+  // snapshot and republish this page. The session is reached through the viewer's own Claude Code connector.
+  var DESK_SESSION = 'session_01B6PNvH38JMFMYuHVmSUazV', REMOTE = 'Claude Code Remote';
+  function wireRefresh() {
+    var btn = document.getElementById('refreshBtn'), msg = document.getElementById('refreshMsg');
+    if (!btn || btn.dataset.wired) return;
+    btn.dataset.wired = '1';
+    var say = function (t) { msg.textContent = t; };
+    var fallback = 'Refresh from this page is not available here. Type "refresh the desk" in the Claude chat instead.';
+    btn.addEventListener('click', function () {
+      if (!window.claude || !window.claude.use) { say(fallback); return; }
+      btn.disabled = true; say('Asking the desk for a new snapshot…');
+      window.claude.use('mcp').then(function (mcp) {
+        if (!mcp) throw { code: 'unavailable' };
+        return mcp.callTool(REMOTE, 'send_message', { session_id: DESK_SESSION, message: 'REFRESH_DESK_PAGE: the Refresh button on the desk page was pressed at ' + new Date().toISOString() + '. Take a new snapshot and republish the page.' }, { cache: false });
+      }).then(function () {
+        say('Requested. A new snapshot takes about two minutes; this page reloads when it is published. If it has not changed by then, reload the page.');
+        setTimeout(function () { btn.disabled = false; }, 120000);
+      }).catch(function (e) {
+        btn.disabled = false;
+        var c = e && e.code;
+        say(c === 'not_granted' || c === 'consent_required' ? 'Allow the Claude Code connector for this page, then press Refresh again.'
+          : c === 'rate_limited' ? 'Too many requests. Try again in a minute.' : fallback);
+      });
+    });
   }
 
   function sessionPanel() {
@@ -350,6 +378,7 @@ p { margin: 0; }
 
   function stamp() {
     if (!D) return;
+    wireRefresh();
     var hrs = (Date.now() - Date.parse(D.generatedAt)) / 3600000;
     document.getElementById('stamp').innerHTML = 'Snapshot ' + esc(et(D.generatedAt, true)) + ' · <b>' + esc(age(D.generatedAt)) + ' old</b>';
     var b = document.getElementById('banner');
