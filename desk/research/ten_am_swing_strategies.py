@@ -107,7 +107,7 @@ def strategy_a(O, H, L, C, names, a, ctx):
             res['hold'] = walk(Hd, Ld, Cd, trig + 1, s, entry, stop, None)[0]
             b5 = (trig + 1) // 5 - 1
             with_trend = (C[d, (b5 + 1) * 5 - 1] - e200[d, b5]) * s > 0
-            rows.append(dict(d=d, risk=risk, rr=None if tgt is None else abs(entry - tgt) / risk, res=res, wt=with_trend, year=names[d][:4], s=s))
+            rows.append(dict(d=d, risk=risk, rr=None if tgt is None else abs(entry - tgt) / risk, res=res, wt=with_trend, year=names[d][:4], s=s, i=i, trig=trig, entry=entry, sign=sign))
             break
     return rows
 
@@ -136,7 +136,7 @@ def strategy_b(O, H, L, C, names, a, ctx):
             if touch is None:
                 break
             retests += 1
-            out = dict(d=d, year=names[d][:4], s=s, minute=touch, res={})
+            out = dict(d=d, year=names[d][:4], s=s, minute=touch, res={}, i=i, sign=sign, level=level * sign, edge=edge * sign)
             b5 = touch // 5 - 1
             out['wt'] = (C[d, (b5 + 1) * 5 - 1] - e200[d, b5]) * s > 0
             # touch entry: limit at the body edge (or the open if it gaps through), stop 10 beyond the wick
